@@ -18,7 +18,7 @@ caída siga en otra desde donde iba) y resultados. Los datos **no** viajan: cada
 
 - Docker Desktop instalado y abierto.
 - El proyecto: `git clone https://github.com/pachecostephanie448-wq/SD2026-2B.git` y trabajar en
-  `SD2026-2B/proyecto-final`, **con la misma carpeta `datos/`** adentro. Cópienla de la laptop principal (USB,
+  `SD2026-2B/Proyecto_final_SD`, **con la misma carpeta `datos/`** adentro. Cópienla de la laptop principal (USB,
   Drive, etc.); no la regeneren. El coordinador compara un hash de los datos y no le da trabajo a un
   nodo con datos distintos (verán el aviso en el dashboard).
 - Todas conectadas a **la misma red**. Las redes de la escuela suelen bloquear la conexión entre

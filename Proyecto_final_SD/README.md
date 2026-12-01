@@ -13,7 +13,7 @@ que se conectan a ella por la red. Guía completa: [`docs/VARIAS_LAPTOPS.md`](do
 2. Clonen el repositorio:
    ```powershell
    git clone https://github.com/pachecostephanie448-wq/SD2026-2B.git
-   cd SD2026-2B/proyecto-final
+   cd SD2026-2B/Proyecto_final_SD
    ```
 3. Copien la carpeta **`datos/`** que les pase la laptop principal (por USB o Drive) dentro de la
    carpeta del repositorio. No va en git porque pesa más de 100 MB, y debe ser **la misma copia** en
