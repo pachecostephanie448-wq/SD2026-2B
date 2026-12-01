@@ -1,0 +1,14 @@
+# datos de nuScenes preparados: pesan mucho, se generan con prepare_data.py
+datos/*
+!datos/.gitkeep
+# estado local (en Docker van en volumenes)
+estado/
+modelos/
+logs/
+.run/
+__pycache__/
+*.pyc
+.pytest_cache/
+# se generan desde analisis.proto
+analisis_pb2.py
+analisis_pb2_grpc.py

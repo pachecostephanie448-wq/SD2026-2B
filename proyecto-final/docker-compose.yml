@@ -1,0 +1,118 @@
+# Levantar:   docker compose up -d --build --scale nodo=2
+# Dashboard:  http://localhost:8080
+# Cliente:    docker compose run --rm cliente            (menu)
+#             docker compose run --rm cliente python3 client.py referencia --esperar
+#
+# Carpetas del host:
+#   ./datos      objetos.csv + recortes.npy (de prepare_data.py), solo lectura en los contenedores
+#   ./resultados baseline, mediciones y exportaciones
+# Volumenes de Docker (viven dentro de Linux: rapidos, sobre todo en Windows/Mac):
+#   estado       resultados.db (cola, estado y metricas): sobrevive si el coordinador se cae
+#   modelos      modelos y checkpoints por job_id (compartido entre los nodos)
+# SQLite en una carpeta de Windows montada es MUY lento y traba al coordinador; por eso
+# estado y modelos van en volumenes. Para copiar la base al host:
+#   docker compose cp coordinador:/workspace/estado/resultados.db ./resultados.db
+
+services:
+
+  coordinador:
+    build: .
+    image: grpc-img
+    command: ["python3", "coordinador.py"]
+    restart: unless-stopped            # si se cae, vuelve y recupera la cola desde estado/resultados.db
+    environment:
+      - DB_PATH=estado/resultados.db
+      - TIMEOUT_LINEAL=60              # timeout por trabajo segun el modelo
+      - TIMEOUT_MLP=300
+      - TIMEOUT_CNN=900
+      - HB_TOLERANCIA=5                # 5 latidos de 2 s perdidos (10 s) -> nodo caido
+    volumes:
+      - estado:/workspace/estado
+      - ./datos:/workspace/datos:ro
+    ports: ["50051:50051"]
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 1g }
+    healthcheck:
+      test: ["CMD", "python3", "-c",
+             "import grpc; grpc.channel_ready_future(grpc.insecure_channel('localhost:50051')).result(timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks: [grpc-net]
+
+  nodo:                                 # escalar: --scale nodo=1|2|4
+    build: .
+    image: grpc-img
+    command: ["python3", "nodo.py"]
+    restart: unless-stopped
+    environment:
+      - COORDINADOR=coordinador:50051
+      - NODO_PREFIJO=${NODO_PREFIJO:-lap1}   # nombre de la laptop en el dashboard
+      - LIMITE_LINEAL=2                 # bulkhead: trabajos simultaneos por modelo
+      - LIMITE_MLP=1
+      - LIMITE_CNN=1
+      - TORCH_THREADS=1               # = cpus del nodo
+      - OMP_NUM_THREADS=1             # numpy/scikit-learn: 1 hilo por CPU
+      - RETRASO_S=0                     # >0 simula un nodo lento (demo)
+    volumes:
+      - ./datos:/workspace/datos:ro
+      - modelos:/workspace/modelos      # modelos y checkpoints por job_id
+      - ./resultados:/workspace/resultados   # baseline.py escribe aqui
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"                   # nodos x cpus <= nucleos de la maquina
+          memory: 2g
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/listo"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    depends_on:
+      coordinador:
+        condition: service_healthy
+    networks: [grpc-net]
+
+  dashboard:                            # punto extra: estado en vivo en http://localhost:8080
+    build: .
+    image: grpc-img
+    command: ["python3", "dashboard/app.py"]
+    restart: unless-stopped
+    environment:
+      - COORDINADOR=coordinador:50051
+    ports: ["8080:8080"]
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 256m }
+    depends_on:
+      coordinador:
+        condition: service_healthy
+    networks: [grpc-net]
+
+  cliente:
+    build: .
+    image: grpc-img
+    command: ["python3", "client.py"]
+    profiles: ["cliente"]               # no arranca con 'up'; usa 'run'
+    stdin_open: true
+    tty: true
+    environment:
+      - COORDINADOR=coordinador:50051
+    volumes:
+      - estado:/workspace/estado:ro
+      - modelos:/workspace/modelos
+      - ./datos:/workspace/datos:ro
+      - ./resultados:/workspace/resultados
+    depends_on:
+      coordinador:
+        condition: service_healthy
+    networks: [grpc-net]
+
+networks:
+  grpc-net:
+    driver: bridge
+
+volumes:
+  estado:
+  modelos:

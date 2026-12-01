@@ -1,0 +1,15 @@
+# Preparacion de datos de nuScenes (se usa UNA vez, antes de medir).
+#   docker build -f docker/Dockerfile.preparacion -t prep-nuscenes .
+#   docker run --rm -v /ruta/a/nuscenes:/nuscenes:ro -v "$PWD/datos:/salida" prep-nuscenes
+# En Windows (PowerShell):
+#   docker run --rm -v C:\ruta\nuscenes:/nuscenes:ro -v ${PWD}\datos:/salida prep-nuscenes
+FROM python:3.9.20-slim
+ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
+RUN apt-get update && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY docker/requirements-preparacion.txt /tmp/
+RUN pip install -r /tmp/requirements-preparacion.txt
+COPY prepare_data.py .
+ENTRYPOINT ["python", "prepare_data.py", "--dataroot", "/nuscenes", "--salida", "/salida"]
+CMD ["--version", "v1.0-mini"]

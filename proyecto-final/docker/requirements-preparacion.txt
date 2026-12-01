@@ -1,0 +1,12 @@
+# Solo para prepare_data.py con nuScenes real (se corre una vez). Python 3.9:
+# nuscenes-devkit 1.1.11 exige matplotlib<3.6, que no tiene ruedas para Python 3.11+.
+nuscenes-devkit==1.1.11
+numpy==1.26.4
+pandas==2.2.2
+matplotlib==3.5.3
+opencv-python==4.10.0.84
+Shapely==1.8.5.post1
+pillow==10.4.0
+scikit-learn==1.5.0
+scipy==1.13.1
+pyquaternion==0.9.9

@@ -1,0 +1,40 @@
+# Nodos en OTRAS laptops (el coordinador corre en la laptop principal con docker-compose.yml).
+#
+# En cada laptop extra (PowerShell, en la carpeta del proyecto, con la MISMA carpeta datos/):
+#   $env:COORDINADOR = "192.168.1.50:50051"     # IP de la laptop del coordinador
+#   $env:NODO_PREFIJO = "lap2"                  # lap2, lap3... para reconocerla en el dashboard
+#   docker compose -f docker-compose.remoto.yml up -d --build --scale nodo=1
+#
+# Apagar:  docker compose -f docker-compose.remoto.yml down
+
+services:
+  nodo:
+    build: .
+    image: grpc-img
+    command: ["python3", "nodo.py"]
+    restart: unless-stopped
+    environment:
+      - "COORDINADOR=${COORDINADOR:?falta la variable COORDINADOR con la IP del coordinador, ej. 192.168.1.50:50051}"
+      - NODO_PREFIJO=${NODO_PREFIJO:-remoto}
+      - LIMITE_LINEAL=2
+      - LIMITE_MLP=1
+      - LIMITE_CNN=1
+      - TORCH_THREADS=1
+      - OMP_NUM_THREADS=1
+      - RETRASO_S=0
+    volumes:
+      - ./datos:/workspace/datos:ro
+      - modelos:/workspace/modelos
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 2g
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/listo"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  modelos:

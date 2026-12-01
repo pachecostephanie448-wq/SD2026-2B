@@ -1,0 +1,98 @@
+syntax = "proto3";
+
+// Coordinador del sistema distribuido de pipelines de entrenamiento.
+// Lo usan el cliente (usuario) y los nodos (workers).
+service Coordinador {
+  // --- usuario ---
+  rpc EnviarPeticion   (Peticion)         returns (RespuestaPeticion);
+  rpc ConsultarEstado  (ConsultaEstado)   returns (ListaTrabajos);
+  // --- nodos ---
+  rpc Heartbeat         (LatidoNodo)       returns (Ack);
+  rpc PedirTrabajo      (SolicitudTrabajo) returns (Trabajo);
+  rpc ReportarResultado (ResultadoTrabajo) returns (Ack);
+  // avance por epoca (MLP/CNN). aceptado=false -> el trabajo ya no es de este nodo: cancelar
+  rpc ReportarAvance    (Avance)           returns (Ack);
+  // --- dashboard ---
+  rpc Eventos           (Vacio)            returns (stream Evento);   // server streaming
+}
+
+// modelo: "lineal" | "mlp" | "cnn". Cualquier otro -> INVALID_ARGUMENT.
+// config_json: hiperparametros fijos. grid_json: {"hiper": [v1, v2, ...]}
+message Peticion {
+  string modelo = 1;
+  string config_json = 2;
+  string grid_json = 3;
+}
+
+message InfoEnvio {
+  string job_id = 1;
+  bool   nuevo = 2;     // false = ya existia (envio repetido)
+  string estado = 3;
+}
+message RespuestaPeticion { repeated InfoEnvio envios = 1; }
+
+message ConsultaEstado { repeated string job_ids = 1; }   // vacio = todos
+
+message InfoTrabajo {
+  string job_id = 1;
+  string modelo = 2;
+  string estado = 3;    // pendiente | corriendo | terminado | fallido
+  string nodo = 4;
+  int32  intentos = 5;
+  int32  reasignaciones = 6;
+  string config_json = 7;
+  string resultado_json = 8;
+  string error = 9;
+  double tiempo_s = 10;
+  int32  epoca = 11;    // avance en vivo (MLP/CNN)
+  int32  epocas = 12;
+  double perdida = 13;
+}
+message InfoNodo {
+  string nodo_id = 1;
+  string estado = 2;    // vivo | caido
+  bool   listo = 3;
+  double segundos_sin_latido = 4;
+  int32  fallos = 5;
+  bool   circuito_abierto = 6;
+}
+message ListaTrabajos {
+  repeated InfoTrabajo trabajos = 1;
+  repeated InfoNodo nodos = 2;
+}
+
+// version_datos: hash de los datos del nodo; si no coincide con la del coordinador
+// el nodo no recibe trabajos (todas las laptops deben tener la MISMA copia de datos/)
+message LatidoNodo { string nodo_id = 1; bool listo = 2; string version_datos = 3; }
+message SolicitudTrabajo { string nodo_id = 1; repeated string modelos_libres = 2; }
+
+// job_id vacio = no hay trabajo disponible
+message Trabajo {
+  string job_id = 1;
+  string modelo = 2;
+  string config_json = 3;
+  int32  plazo_s = 4;
+  bytes  checkpoint = 5;          // ultimo checkpoint conocido (reanudar en otra laptop)
+  string checkpoint_nombre = 6;   // checkpoint.pt (CNN) | checkpoint.joblib (MLP)
+}
+message ResultadoTrabajo {
+  string job_id = 1;
+  string nodo_id = 2;
+  bool   ok = 3;
+  string metricas_json = 4;
+  string error = 5;
+  double tiempo_s = 6;
+}
+message Ack { bool aceptado = 1; string detalle = 2; }
+
+message Avance {
+  string job_id = 1;
+  string nodo_id = 2;
+  int32  epoca = 3;
+  int32  epocas = 4;
+  double perdida = 5;
+  bytes  checkpoint = 6;          // opcional: se envia al coordinador cada pocos segundos
+  string checkpoint_nombre = 7;
+}
+message Vacio {}
+message Evento { string tipo = 1; double ts = 2; string datos_json = 3; }

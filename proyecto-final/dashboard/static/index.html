@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pipelines distribuidos · nuScenes</title>
+<style>
+  :root {
+    --bg: #0f1216; --panel: #171b21; --borde: #262c35; --texto: #e6e9ee; --tenue: #8b95a3;
+    --vivo: #3fb27f; --caido: #e5534b; --pend: #8b95a3; --run: #4c9aff; --ok: #3fb27f; --fail: #e5534b;
+    --warn: #d4a72c;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--texto);
+         font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; align-items: baseline; gap: 16px; padding: 18px 24px 8px; }
+  h1 { font-size: 18px; margin: 0; font-weight: 600; }
+  .sub { color: var(--tenue); font-size: 13px; }
+  #conexion { margin-left: auto; font-size: 12px; padding: 3px 10px; border-radius: 99px; border: 1px solid var(--borde); }
+  #conexion.on { color: var(--vivo); border-color: var(--vivo); }
+  #conexion.off { color: var(--caido); border-color: var(--caido); }
+  main { padding: 8px 24px 32px; display: grid; gap: 16px; grid-template-columns: 1fr 360px; }
+  @media (max-width: 1100px) { main { grid-template-columns: 1fr; } }
+  .panel { background: var(--panel); border: 1px solid var(--borde); border-radius: 10px; padding: 14px 16px; }
+  .panel h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--tenue); margin: 0 0 10px; font-weight: 600; }
+  .contadores { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; grid-column: 1 / -1; }
+  .cont { background: var(--panel); border: 1px solid var(--borde); border-radius: 10px; padding: 12px 14px; }
+  .cont .n { font-size: 28px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .cont .l { color: var(--tenue); font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
+  .cont.run .n { color: var(--run); } .cont.ok .n { color: var(--ok); } .cont.fail .n { color: var(--fail); }
+  .cont.reas .n { color: var(--warn); }
+  .nodos { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+  .nodo { border: 1px solid var(--borde); border-left: 4px solid var(--vivo); border-radius: 8px; padding: 10px 12px; transition: border-color .3s; }
+  .nodo.caido { border-left-color: var(--caido); opacity: .75; }
+  .nodo.nolisto { border-left-color: var(--warn); }
+  .nodo .cab { display: flex; justify-content: space-between; align-items: center; }
+  .nodo .id { font-weight: 600; }
+  .chip { font-size: 11px; padding: 1px 8px; border-radius: 99px; border: 1px solid currentColor; }
+  .vivo .chip.e { color: var(--vivo); } .caido .chip.e { color: var(--caido); } .nolisto .chip.e { color: var(--warn); }
+  .meta { color: var(--tenue); font-size: 12px; margin: 4px 0 6px; }
+  .tj { font-size: 12px; margin-top: 6px; }
+  .barra { height: 5px; background: var(--borde); border-radius: 3px; overflow: hidden; margin-top: 3px; }
+  .barra > div { height: 100%; background: var(--run); transition: width .4s; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th { text-align: left; color: var(--tenue); font-weight: 500; padding: 6px 8px; border-bottom: 1px solid var(--borde); position: sticky; top: 0; background: var(--panel); }
+  td { padding: 5px 8px; border-bottom: 1px solid #1f242c; font-variant-numeric: tabular-nums; vertical-align: top; }
+  .tabla { max-height: 520px; overflow: auto; }
+  .est { font-weight: 600; font-size: 11.5px; }
+  .est.pendiente { color: var(--pend); } .est.corriendo { color: var(--run); } .est.terminado { color: var(--ok); } .est.fallido { color: var(--fail); }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; }
+  .filtros { display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
+  .filtros button { background: transparent; color: var(--tenue); border: 1px solid var(--borde); border-radius: 6px; padding: 3px 10px; cursor: pointer; font-size: 12px; }
+  .filtros button.act { color: var(--texto); border-color: var(--run); }
+  #log { max-height: 760px; overflow: auto; font-size: 12px; }
+  .ev { padding: 5px 0; border-bottom: 1px solid #1f242c; }
+  .ev .t { color: var(--tenue); font-variant-numeric: tabular-nums; margin-right: 6px; }
+  .ev.fallido, .ev.caida { color: var(--caido); }
+  .ev.monitor, .ev.descartado, .ev.duplicado, .ev.reintento { color: var(--warn); }
+  .ev.terminado { color: var(--ok); }
+  .izq { display: grid; gap: 16px; }
+  .vacio { color: var(--tenue); font-style: italic; }
+  .flash { animation: flash 1.2s; }
+  @keyframes flash { from { background: rgba(229,83,75,.25); } to { background: transparent; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Servidor distribuido de pipelines de entrenamiento</h1>
+  <span class="sub">nuScenes · regresión lineal · MLP · CNN</span><span class="sub" id="aviso"></span>
+  <span id="conexion" class="off">conectando…</span>
+</header>
+<main>
+  <div class="contadores">
+    <div class="cont"><div class="n" id="c-pendientes">0</div><div class="l">Pendientes</div></div>
+    <div class="cont run"><div class="n" id="c-corriendo">0</div><div class="l">Corriendo</div></div>
+    <div class="cont ok"><div class="n" id="c-terminados">0</div><div class="l">Terminados</div></div>
+    <div class="cont fail"><div class="n" id="c-fallidos">0</div><div class="l">Fallidos</div></div>
+    <div class="cont reas"><div class="n" id="c-reasignados">0</div><div class="l">Reasignados</div></div>
+  </div>
+  <div class="izq">
+    <section class="panel"><h2>Nodos</h2><div class="nodos" id="nodos"><span class="vacio">sin nodos registrados</span></div></section>
+    <section class="panel">
+      <h2>Trabajos</h2>
+      <div class="filtros" id="filtros">
+        <button data-f="TODOS" class="act">Todos</button><button data-f="corriendo">Corriendo</button>
+        <button data-f="pendiente">Pendientes</button><button data-f="terminado">Terminados</button>
+        <button data-f="fallido">Fallidos</button><button data-f="REASIG">Reasignados</button>
+      </div>
+      <div class="tabla"><table>
+        <thead><tr><th>job_id</th><th>modelo</th><th>estado</th><th>nodo</th><th>avance</th><th>pérdida</th><th>int./reasig.</th><th>métricas</th></tr></thead>
+        <tbody id="trabajos"></tbody>
+      </table></div>
+    </section>
+  </div>
+  <section class="panel"><h2>Eventos</h2><div id="log"></div></section>
+</main>
+<script>
+const S = { nodos: [], trabajos: new Map(), filtro: "TODOS" };
+const $ = (id) => document.getElementById(id);
+const hora = (ts) => new Date(ts * 1000).toLocaleTimeString();
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const f4 = (v) => (v === null || v === undefined) ? "—" : Number(v).toFixed(4);
+
+function metricaCorta(t) {
+  const m = t.metricas; if (!m) return "";
+  if (t.modelo === "cnn") return `val acc ${f4(m.val_accuracy)} · test ${f4(m.accuracy)}`;
+  return `val RMSE ${m.val_rmse == null ? "—" : m.val_rmse.toFixed(1)} · R² ${f4(m.val_r2)} · test R² ${f4(m.r2)}`;
+}
+
+function aplicarEstado(d) {
+  S.nodos = d.nodos;
+  const nuevos = new Map();
+  for (const t of d.trabajos) {
+    const prev = S.trabajos.get(t.job_id);
+    if (prev && t.estado === "corriendo" && prev.nodo === t.nodo && (prev.epoca || 0) > (t.epoca || 0)) {
+      t.epoca = prev.epoca; t.epocas = prev.epocas; t.perdida = prev.perdida;
+    }
+    nuevos.set(t.job_id, t);
+  }
+  S.trabajos = nuevos;
+  const c = { pendiente: 0, corriendo: 0, terminado: 0, fallido: 0 };
+  let reas = 0;
+  for (const t of S.trabajos.values()) { c[t.estado] = (c[t.estado] || 0) + 1; if (t.reasignaciones > 0) reas++; }
+  $("c-pendientes").textContent = c.pendiente; $("c-corriendo").textContent = c.corriendo;
+  $("c-terminados").textContent = c.terminado; $("c-fallidos").textContent = c.fallido; $("c-reasignados").textContent = reas;
+  const k = $("conexion");
+  k.textContent = d.conectado ? "en vivo · coordinador conectado" : "coordinador no disponible";
+  k.className = d.conectado ? "on" : "off";
+  pintar();
+}
+
+function aplicarEvento(e) {
+  const d = e.datos;
+  if (e.tipo === "avance") {
+    const t = S.trabajos.get(d.job_id);
+    if (t) { t.epoca = d.epoca; t.epocas = d.epocas; t.perdida = d.perdida; t.estado = "corriendo"; t.nodo = d.nodo; }
+    pintar(); return;
+  }
+  const t = d.job_id && S.trabajos.get(d.job_id);
+  if (t) {
+    if (e.tipo === "asignado") { t.estado = "corriendo"; t.nodo = d.nodo; t.epoca = 0; }
+    if (e.tipo === "terminado") { t.estado = "terminado"; t.nodo = d.nodo; t.metricas = d.metricas; }
+    if (e.tipo === "fallido") t.estado = "fallido";
+  }
+  registrar(e); pintar();
+}
+
+function texto(e) {
+  const d = e.datos;
+  switch (e.tipo) {
+    case "nodo_vivo": return `nodo ${d.nodo_id} conectado${d.listo ? "" : " (aún no listo)"}`;
+    case "encolado": return `encolado ${d.job_id} (${d.modelo})`;
+    case "duplicado": return `envío repetido de ${d.job_id}: ya existía (${d.estado}), no se duplica`;
+    case "asignado": return `${d.job_id} → ${d.nodo}`;
+    case "terminado": return `✓ ${d.job_id} terminado en ${d.nodo} (${(d.tiempo_s||0).toFixed(1)} s)`;
+    case "descartado": return `resultado de ${d.job_id} desde ${d.nodo} descartado (ya había uno)`;
+    case "reintento": return `↻ ${d.job_id} falló en ${d.nodo}; se reintenta con backoff`;
+    case "fallido": return `✗ ${d.job_id} FALLIDO`;
+    case "monitor": return `⚠ ${d.texto}`;
+    default: return e.tipo;
+  }
+}
+
+function registrar(e) {
+  const div = document.createElement("div");
+  div.className = "ev " + e.tipo + (e.tipo === "monitor" && /CAIDO/.test(e.datos.texto || "") ? " caida" : "");
+  div.innerHTML = `<span class="t">${hora(e.ts)}</span>${esc(texto(e))}`;
+  $("log").prepend(div);
+  while ($("log").children.length > 300) $("log").lastChild.remove();
+}
+
+function pintarNodos() {
+  const cont = $("nodos");
+  if (!S.nodos.length) { cont.innerHTML = '<span class="vacio">sin nodos registrados</span>'; return; }
+  cont.innerHTML = [...S.nodos].sort((a,b) => a.nodo_id.localeCompare(b.nodo_id)).map(n => {
+    const clase = n.estado === "caido" ? "caido" : (n.listo ? "vivo" : "nolisto");
+    const etiqueta = n.estado === "caido" ? "CAÍDO" : (n.listo ? "VIVO" : "NO LISTO");
+    const corriendo = [...S.trabajos.values()].filter(t => t.estado === "corriendo" && t.nodo === n.nodo_id);
+    return `<div class="nodo ${clase}">
+      <div class="cab"><span class="id">${esc(n.nodo_id.slice(0, 14))}</span><span class="chip e">${etiqueta}</span></div>
+      <div class="meta">latido hace ${Math.max(0, n.segundos_sin_latido).toFixed(0)} s · fallos ${n.fallos}
+      ${n.circuito_abierto ? ' · <b style="color:var(--caido)">circuit breaker abierto</b>' : ""}</div>
+      ${corriendo.length ? corriendo.map(t => {
+        const p = t.epocas ? Math.round(100 * t.epoca / t.epocas) : 0;
+        return `<div class="tj"><span class="mono">${esc(t.job_id)}</span> · ${t.modelo}${t.epocas ? ` · ép. ${t.epoca}/${t.epocas}` : ""}
+          <div class="barra"><div style="width:${t.epocas ? p : 100}%"></div></div></div>`;
+      }).join("") : '<div class="tj vacio">libre</div>'}
+    </div>`;
+  }).join("");
+}
+
+function pintarTrabajos() {
+  let ts = [...S.trabajos.values()];
+  if (S.filtro === "REASIG") ts = ts.filter(t => t.reasignaciones > 0);
+  else if (S.filtro !== "TODOS") ts = ts.filter(t => t.estado === S.filtro);
+  const orden = { corriendo: 0, pendiente: 1, fallido: 2, terminado: 3 };
+  ts.sort((a,b) => (orden[a.estado] - orden[b.estado]));
+  $("trabajos").innerHTML = ts.map(t => {
+    const p = t.epocas ? Math.round(100 * t.epoca / t.epocas) : 0;
+    return `<tr>
+      <td class="mono">${esc(t.job_id)}</td><td>${t.modelo}</td>
+      <td class="est ${t.estado}">${t.estado.toUpperCase()}</td><td>${esc((t.nodo || "—").slice(0, 14))}</td>
+      <td>${t.epocas ? `${t.epoca}/${t.epocas}<div class="barra"><div style="width:${p}%"></div></div>` : ""}</td>
+      <td>${t.perdida ? t.perdida.toFixed(4) : ""}</td>
+      <td>${t.intentos} / ${t.reasignaciones > 0 ? `<b style="color:var(--warn)">${t.reasignaciones}</b>` : 0}</td>
+      <td>${esc(metricaCorta(t))}${t.error && t.estado !== "terminado" ? `<div style="color:var(--fail)">${esc(t.error.slice(-120))}</div>` : ""}</td>
+    </tr>`;
+  }).join("") || '<tr><td colspan="8" class="vacio">sin trabajos</td></tr>';
+}
+
+function pintar() { pintarNodos(); pintarTrabajos(); }
+
+$("filtros").addEventListener("click", (ev) => {
+  const b = ev.target.closest("button"); if (!b) return;
+  S.filtro = b.dataset.f;
+  document.querySelectorAll("#filtros button").forEach(x => x.classList.toggle("act", x === b));
+  pintarTrabajos();
+});
+
+const es = new EventSource("/eventos");
+es.addEventListener("inicio", (m) => { const d = JSON.parse(m.data); $("log").innerHTML = ""; d.eventos.forEach(registrar); aplicarEstado(d); });
+es.addEventListener("estado", (m) => aplicarEstado(JSON.parse(m.data)));
+es.addEventListener("evento", (m) => aplicarEvento(JSON.parse(m.data)));
+es.onerror = () => { $("conexion").textContent = "dashboard reconectando…"; $("conexion").className = "off"; };
+</script>
+</body>
+</html>
